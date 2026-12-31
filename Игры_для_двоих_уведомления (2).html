@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Игры для двоих</title>
+<style>
+  :root {
+    --bg: #edf0f3;
+    --surface: #ffffff;
+    --ink: #1c2530;
+    --muted: #6a7683;
+    --accent: #1f6f8b;
+    --accent-ink: #ffffff;
+    --line: #d5dbe1;
+    --danger: #b3412e;
+    --ok: #2f8a55;
+    --ship: #5b6b7a;
+    --water: #e3ecf2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141a20;
+      --surface: #1d252d;
+      --ink: #e6ebf0;
+      --muted: #8d9aa7;
+      --accent: #4aa3c2;
+      --accent-ink: #0c1317;
+      --line: #2c3742;
+      --danger: #e0806c;
+      --ok: #55c283;
+      --ship: #8da0b2;
+      --water: #202c36;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.45 "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  [hidden] { display: none !important; }
+  input {
+    width: 100%; padding: 11px 12px; font: inherit; color: var(--ink);
+    background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  }
+  button {
+    font: inherit; cursor: pointer; color: var(--accent-ink); background: var(--accent);
+    border: 0; border-radius: 6px; padding: 10px 16px;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+  button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .login { max-width: 380px; margin: 0 auto; padding: 12vh 20px 20px; }
+  .login h1 { font-size: 1.6rem; margin: 0 0 6px; }
+  .login p { color: var(--muted); margin: 0 0 22px; }
+  label { display: block; font-size: .9rem; margin: 14px 0 5px; }
+  .login button { width: 100%; margin-top: 22px; }
+  .error { color: var(--danger); min-height: 1.4em; margin-top: 12px; font-size: .9rem; }
+
+  .app { display: flex; flex-direction: column; height: 100%; max-width: 760px; margin: 0 auto; }
+  header { padding: 10px 16px 0; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .status { color: var(--muted); font-size: .9rem; }
+  .status::before {
+    content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    margin-right: 8px; background: var(--muted); vertical-align: 1px;
+  }
+  .status.on::before { background: var(--ok); }
+  .status.off::before { background: var(--danger); }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; }
+  .tabs button {
+    background: transparent; color: var(--muted); border-radius: 6px 6px 0 0;
+    padding: 8px 14px; border-bottom: 3px solid transparent; white-space: nowrap;
+  }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .tabs button.unread::after { content: " •"; color: var(--accent); }
+
+  .panel { flex: 1; overflow-y: auto; padding: 16px; }
+  .panel.chatpanel { display: flex; flex-direction: column; padding: 0; }
+  .msgline { color: var(--muted); font-size: .95rem; min-height: 1.5em; margin: 0 0 12px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+
+  /* чат */
+  #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 80%; padding: 8px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; white-space: pre-wrap; }
+  .msg .who { display: block; font-size: .78rem; color: var(--muted); margin-bottom: 2px; }
+  .msg.me { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .msg.me .who { color: inherit; opacity: .75; }
+  .note { align-self: center; color: var(--muted); font-size: .85rem; text-align: center; }
+  form.send { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+  form.send input { flex: 1; }
+  .send .invite { white-space: nowrap; padding-left: 12px; padding-right: 12px; }
+  .chat-toast { position: fixed; z-index: 1000; right: 16px; bottom: 16px; width: min(360px, calc(100vw - 32px));
+    padding: 13px 15px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px;
+    background: var(--surface); color: var(--ink); box-shadow: 0 8px 28px #0003; cursor: pointer; text-align: left; }
+  .chat-toast strong { display: block; margin-bottom: 3px; }
+  .chat-toast span { display: block; color: var(--muted); overflow-wrap: anywhere; }
+
+
+  /* компактный чат поверх игровых вкладок */
+  .mini-chat { position: fixed; z-index: 900; right: max(10px, calc((100vw - 760px) / 2 + 10px)); bottom: 10px;
+    width: min(290px, calc(100vw - 20px)); height: 224px; display: flex; flex-direction: column;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    box-shadow: 0 6px 24px #0004; }
+  .mini-chat.collapsed { height: 38px; }
+  .mini-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px;
+    padding: 4px 8px 4px 11px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .mini-head strong { font-size: .86rem; }
+  .mini-head button { padding: 4px 9px; font-size: .82rem; }
+  .mini-log { flex: 1; min-height: 0; overflow-y: auto; padding: 7px; display: flex; flex-direction: column; gap: 5px; }
+  .mini-msg { max-width: 90%; align-self: flex-start; padding: 5px 8px; border-radius: 8px; background: var(--bg);
+    font-size: .8rem; line-height: 1.3; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .mini-msg.me { align-self: flex-end; background: var(--accent); color: var(--accent-ink); }
+  .mini-msg .mini-who { display: block; opacity: .7; font-size: .68rem; margin-bottom: 2px; }
+  .mini-send { display: flex; gap: 5px; padding: 6px; border-top: 1px solid var(--line); }
+  .mini-send input { min-width: 0; padding: 7px 8px; font-size: .82rem; }
+  .mini-send button { padding: 6px 9px; font-size: .8rem; }
+  @media (max-width: 480px) { .mini-chat { right: 8px; bottom: 8px; width: min(270px, calc(100vw - 16px)); height: 190px; } }
+
+  /* крестики-нолики */
+  .ttt { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: min(300px, 100%); }
+  .ttt button {
+    aspect-ratio: 1; font-size: 2.4rem; font-weight: 600; background: var(--surface);
+    color: var(--ink); border: 1px solid var(--line); padding: 0;
+  }
+  .ttt button.win { background: var(--accent); color: var(--accent-ink); }
+  .ttt button:disabled { opacity: 1; }
+
+  /* морской бой */
+  .boards { display: flex; flex-wrap: wrap; gap: 20px; }
+  .boardbox h3 { margin: 0 0 6px; font-size: .95rem; font-weight: 600; }
+  .sea { --c: min(7.4vw, 30px); display: grid; grid-template-columns: repeat(10, var(--c)); gap: 2px; }
+  .sea button {
+    width: var(--c); height: var(--c); padding: 0; font-size: calc(var(--c) * .6); line-height: 1;
+    background: var(--water); color: var(--muted); border-radius: 3px; border: 0;
+  }
+  .sea button.ship { background: var(--ship); }
+  .sea button.hit { color: var(--danger); font-weight: 700; }
+  .sea button.ship.hit { background: var(--ship); color: #fff; }
+  .sea button.sunk { background: var(--danger); color: #fff; }
+  .sea button:disabled { opacity: 1; cursor: default; }
+  .sea.aim button:not(:disabled):hover { outline: 2px solid var(--accent); }
+
+  /* виселица */
+  .hmwrap { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .gallows { width: 150px; height: 180px; color: var(--ink); }
+  .word { font-size: 2rem; letter-spacing: .2em; font-family: "Consolas", "Courier New", monospace; margin: 0 0 8px; min-height: 2.6rem; overflow-wrap: anywhere; word-break: break-all; }
+  .wrong { color: var(--danger); min-height: 1.5em; margin: 0 0 12px; }
+  .keys { display: flex; flex-wrap: wrap; gap: 5px; max-width: 420px; }
+  .keys button { width: 38px; padding: 8px 0; background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+  .keys button.right { background: var(--ok); color: #fff; border-color: var(--ok); }
+  .keys button.bad { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .setrow { display: flex; gap: 8px; max-width: 420px; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<main class="login" id="login">
+  <h1>Игры для двоих</h1>
+  <p>Введите имя и общий пароль. Друг вводит тот же пароль и попадает к вам в комнату. Пароль должен совпадать до символа: регистр и раскладка тоже важны.</p>
+  <form id="loginForm">
+    <label for="name">Ваше имя</label>
+    <input id="name" autocomplete="off" required>
+    <label for="pass">Общий пароль, минимум 8 символов</label>
+    <input id="pass" type="password" autocomplete="off" minlength="8" required>
+    <button id="join" type="submit">Войти</button>
+    <div class="error" id="err" role="alert"></div>
+  </form>
+</main>
+
+<div class="app" id="app" hidden>
+  <header>
+    <div class="top">
+      <span class="status" id="status">Подключаюсь…</span>
+      <button type="button" class="ghost" id="exit">Выйти</button>
+    </div>
+    <div class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-tab="chat" aria-selected="true">Чат</button>
+      <button role="tab" data-tab="sea" aria-selected="false">Морской бой</button>
+      <button role="tab" data-tab="ttt" aria-selected="false">Крестики-нолики</button>
+      <button role="tab" data-tab="hm" aria-selected="false">Виселица</button>
+    </div>
+  </header>
+  <button type="button" class="chat-toast" id="chat-toast" hidden aria-live="polite"><strong id="chat-toast-title">Новое сообщение</strong><span id="chat-toast-body"></span></button>
+  <aside class="mini-chat" id="mini-chat" hidden aria-label="Мини-чат">
+    <div class="mini-head"><strong id="mini-title">Чат · 0 новых</strong><button type="button" class="ghost" id="mini-toggle" aria-expanded="true">Свернуть</button></div>
+    <div class="mini-log" id="mini-log" aria-live="polite"><div class="note">Сообщения появятся здесь</div></div>
+    <form class="mini-send" id="mini-send"><input id="mini-text" placeholder="Написать…" autocomplete="off" aria-label="Сообщение другу"><button type="submit">➤</button></form>
+  </aside>
+
+  <section class="panel chatpanel" id="p-chat">
+    <div id="log" aria-live="polite"></div>
+    <form class="send" id="sendForm">
+      <input id="text" placeholder="Сообщение" autocomplete="off" aria-label="Сообщение">
+      <button type="submit">Отправить</button>
+      <button type="button" class="ghost invite" id="invite">Позвать</button>
+    </form>
+  </section>
+
+  <section class="panel" id="p-sea" hidden>
+    <p class="msgline" id="sea-status"></p>
+    <div class="boards">
+      <div class="boardbox"><h3>Ваше поле</h3><div class="sea" id="sea-mine"></div></div>
+      <div class="boardbox"><h3>Поле соперника</h3><div class="sea aim" id="sea-theirs"></div></div>
+    </div>
+    <div class="actions">
+      <button type="button" id="sea-shuffle">Расставить заново</button>
+      <button type="button" id="sea-ready">Готов</button>
+      <button type="button" class="ghost" id="sea-new">Новая игра</button>
+    </div>
+  </section>
+
+  <section class="panel" id="p-ttt" hidden>
+    <p class="msgline" id="ttt-status"></p>
+    <div class="ttt" id="ttt-board"></div>
+    <div class="actions"><button type="button" id="ttt-new">Новая игра</button></div>
+  </section>
+
+  <section class="panel" id="p-hm" hidden>
+    <p class="msgline" id="hm-status"></p>
+    <div class="hmwrap">
+      <svg class="gallows" id="hm-svg" viewBox="0 0 150 180" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true"></svg>
+      <div>
+        <p class="word" id="hm-word"></p>
+        <p class="wrong" id="hm-wrong"></p>
+        <div class="keys" id="hm-keys"></div>
+      </div>
+    </div>
+    <div class="setrow">
+      <input id="hm-input" placeholder="Загадайте слово (русские буквы)" autocomplete="off" aria-label="Загаданное слово">
+      <button type="button" id="hm-set">Загадать</button>
+    </div>
+  </section>
+</div>
+
+<script>
+  const MY_ID = crypto.randomUUID();
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const $ = (id) => document.getElementById(id);
+
+  const seen = new Set(), known = new Map();
+  let key = null, topic = "", ntfyTopic = "", myName = "";
+  const ntfy = { ok: false, mode: "подключение", post: "", got: 0 };
+
+  /* ---------- шифрование и связь ---------- */
+  const toB64 = (bytes) => btoa(String.fromCharCode(...bytes));
+  const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+  async function deriveRoom(password) {
+    const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: "SHA-256", salt: enc.encode("friend-games-web"), iterations: 600000 },
+      base, 384));
+    key = await crypto.subtle.importKey("raw", bits.slice(0, 32), "AES-GCM", false, ["encrypt", "decrypt"]);
+    const hex = [...bits.slice(32)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    topic = "friend-games-web/" + hex;
+    ntfyTopic = "fgw" + hex;
+  }
+  async function pack(kind, d) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = enc.encode(JSON.stringify({ id: MY_ID, n: crypto.randomUUID(), name: myName, kind, d }));
+    const body = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, data));
+    const all = new Uint8Array(12 + body.length);
+    all.set(iv); all.set(body, 12);
+    return toB64(all);
+  }
+  async function unpack(payload) {
+    const all = fromB64(payload);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(0, 12) }, key, all.slice(12));
+    return JSON.parse(dec.decode(plain));
+  }
+  // Вставьте сюда настройки своего проекта Firebase (Realtime Database + Anonymous Auth).
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBllzl1rM6Msue7_0sBrkinAPZ-4hiBM5g",
+    databaseURL: "https://chat-2da4e-default-rtdb.europe-west1.firebasedatabase.app"
+  };
+  let firebaseToken = "";
+  let firebaseRefreshToken = "";
+  let firebaseReady = false;
+  let pollTimer = null;
+  const firebaseSeen = new Set();
+  const isOnline = () => firebaseReady;
+
+  async function firebaseSignIn() {
+    const url = "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + encodeURIComponent(FIREBASE_CONFIG.apiKey);
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ returnSecureToken: true })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error?.message || "Firebase Auth: HTTP " + r.status);
+    firebaseToken = data.idToken;
+    firebaseRefreshToken = data.refreshToken;
+  }
+
+  async function firebaseRefresh() {
+    const url = "https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(FIREBASE_CONFIG.apiKey);
+    const body = new URLSearchParams({ grant_type: "refresh_token", refresh_token: firebaseRefreshToken });
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error?.message || "Не удалось обновить авторизацию");
+    firebaseToken = data.id_token;
+    firebaseRefreshToken = data.refresh_token;
+  }
+
+  async function firebaseRequest(url, options = {}) {
+    let r = await fetch(url + (url.includes("?") ? "&" : "?") + "auth=" + encodeURIComponent(firebaseToken), options);
+    if (r.status === 401 || r.status === 403) {
+      await firebaseRefresh();
+      r = await fetch(url + (url.includes("?") ? "&" : "?") + "auth=" + encodeURIComponent(firebaseToken), options);
+    }
+    return r;
+  }
+
+  function messagesURL() {
+    // Адрес без параметров — для записи (POST).
+    return FIREBASE_CONFIG.databaseURL.replace(/\/$/, "") + "/rooms/" + topic + "/messages.json";
+  }
+
+  function messagesReadURL() {
+    // Параметры выборки применяются только при чтении (GET).
+    return messagesURL() + "?orderBy=%22$key%22&limitToLast=100";
+  }
+
+  async function send(kind, d) {
+    if (!firebaseReady) return false;
+    try {
+      const payload = await pack(kind, d);
+      const r = await firebaseRequest(messagesURL(), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payload })
+      });
+      if (!r.ok) throw new Error("HTTP " + r.status + " " + (await r.text()).slice(0, 160));
+      firebaseLastError = "";
+      return true;
+    } catch (e) {
+      firebaseLastError = e.message || "нет соединения";
+      firebaseReady = false;
+      refreshStatus();
+      return false;
+    }
+  }
+  const sendGame = (g, t, extra) => send("game", Object.assign({ g, t }, extra));
+  let firebaseLastError = "";
+
+  function setStatus(text, cls) {
+    const s = $("status");
+    s.textContent = text;
+    s.className = "status " + (cls || "");
+  }
+
+  /* ---------- вкладки ---------- */
+  let currentTab = "chat";
+  function showTab(name) {
+    currentTab = name;
+    for (const b of document.querySelectorAll("#tabs button")) {
+      b.setAttribute("aria-selected", String(b.dataset.tab === name));
+      if (b.dataset.tab === name) b.classList.remove("unread");
+    }
+    for (const t of ["chat", "sea", "ttt", "hm"]) $("p-" + t).hidden = t !== name;
+    $("mini-chat").hidden = name === "chat";
+    if (name === "chat") { const l = $("log"); l.scrollTop = l.scrollHeight; }
+  }
+  function markUnread(tab) {
+    if (currentTab === tab) return;
+    document.querySelector('#tabs button[data-tab="' + tab + '"]').classList.add("unread");
+  }
+  $("tabs").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-tab]");
+    if (b) showTab(b.dataset.tab);
+  });
+
+  /* ---------- чат ---------- */
+  const hhmm = () => new Date().toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" });
+  function addLine(el) {
+    const log = $("log");
+    const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    log.appendChild(el);
+    if (stick) log.scrollTop = log.scrollHeight;
+  }
+  function addNote(text) {
+    const el = document.createElement("div");
+    el.className = "note";
+    el.textContent = text;
+    addLine(el);
+  }
+  let chatToastTimer = null;
+  function showChatToast(who, message) {
+    const toast = $("chat-toast");
+    $("chat-toast-title").textContent = "Новое сообщение от " + who;
+    const preview = String(message || "").replace(/\s+/g, " ").trim();
+    $("chat-toast-body").textContent = preview.length > 120 ? preview.slice(0, 117) + "…" : preview;
+    toast.hidden = false;
+    clearTimeout(chatToastTimer);
+    chatToastTimer = setTimeout(() => { toast.hidden = true; }, 7000);
+  }
+  $("chat-toast").addEventListener("click", () => {
+    clearTimeout(chatToastTimer);
+    $("chat-toast").hidden = true;
+    showTab("chat");
+  });
+  function notifyUser(title, body) {
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        const n = new Notification(title, { body, tag: "friend-games-room" });
+        n.onclick = () => { window.focus(); n.close(); showTab("chat"); };
+      } catch (_) {}
+    }
+  }
+  function addMessage(who, text, mine) {
+    const el = document.createElement("div");
+    el.className = "msg" + (mine ? " me" : "");
+    const head = document.createElement("span");
+    head.className = "who";
+    head.textContent = (mine ? "Вы" : who) + " · " + hhmm();
+    const body = document.createElement("span");
+    body.textContent = text;
+    el.append(head, body);
+    addLine(el);
+    const mini = document.createElement("div");
+    mini.className = "mini-msg" + (mine ? " me" : "");
+    const miniWho = document.createElement("span");
+    miniWho.className = "mini-who";
+    miniWho.textContent = mine ? "Вы" : who;
+    const miniBody = document.createElement("span");
+    miniBody.textContent = text;
+    mini.append(miniWho, miniBody);
+    const miniLog = $("mini-log");
+    if (miniLog.querySelector(".note")) miniLog.innerHTML = "";
+    miniLog.appendChild(mini);
+    while (miniLog.children.length > 40) miniLog.removeChild(miniLog.firstChild);
+    miniLog.scrollTop = miniLog.scrollHeight;
+  }
+  function sendChatText(input) {
+    const text = input.value.trim();
+    if (!text) return;
+    if (!isOnline()) { addNote("Нет связи, сообщение не отправлено"); return; }
+    send("msg", text);
+    addMessage(myName, text, true);
+    input.value = "";
+  }
+  $("mini-send").addEventListener("submit", (e) => {
+    e.preventDefault();
+    sendChatText($("mini-text"));
+  });
+  let miniUnread = 0;
+  $("mini-toggle").addEventListener("click", () => {
+    const box = $("mini-chat");
+    const collapsed = box.classList.toggle("collapsed");
+    $("mini-toggle").textContent = collapsed ? "Открыть" : "Свернуть";
+    $("mini-toggle").setAttribute("aria-expanded", String(!collapsed));
+    if (!collapsed) { miniUnread = 0; $("mini-title").textContent = "Чат"; }
+  });
+  $("sendForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    sendChatText($("text"));
+  });
+
+  /* ---------- крестики-нолики ---------- */
+  const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  const ttt = { board: Array(9).fill(""), mark: null, turn: null, over: false, winLine: null, result: "" };
+  const other = (m) => (m === "X" ? "O" : "X");
+
+  function tttCheck() {
+    for (const l of LINES) {
+      const [a, b, c] = l;
+      if (ttt.board[a] && ttt.board[a] === ttt.board[b] && ttt.board[a] === ttt.board[c]) {
+        ttt.over = true; ttt.winLine = l;
+        ttt.result = ttt.board[a] === ttt.mark ? "Вы победили!" : "Победил соперник.";
+        return;
+      }
+    }
+    if (ttt.board.every(Boolean)) { ttt.over = true; ttt.result = "Ничья."; }
+  }
+  function tttRender() {
+    const box = $("ttt-board");
+    if (!box.children.length) {
+      for (let i = 0; i < 9; i++) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.i = i;
+        b.setAttribute("aria-label", "Клетка " + (i + 1));
+        box.appendChild(b);
+      }
+    }
+    [...box.children].forEach((b, i) => {
+      b.textContent = ttt.board[i];
+      b.disabled = !ttt.mark || ttt.over || ttt.turn !== ttt.mark || !!ttt.board[i];
+      b.classList.toggle("win", !!ttt.winLine && ttt.winLine.includes(i));
+    });
+    let s;
+    if (!ttt.mark) s = "Нажмите «Новая игра». Тот, кто нажал, ходит первым и играет крестиками.";
+    else if (ttt.over) s = ttt.result;
+    else if (ttt.turn === ttt.mark) s = "Ваш ход. Вы играете за " + ttt.mark + ".";
+    else s = "Ход соперника. Вы играете за " + ttt.mark + ".";
+    $("ttt-status").textContent = s;
+  }
+  function tttReset(mark) {
+    ttt.board = Array(9).fill(""); ttt.mark = mark; ttt.turn = "X";
+    ttt.over = false; ttt.winLine = null; ttt.result = "";
+    tttRender();
+  }
+  $("ttt-new").addEventListener("click", () => { tttReset("X"); sendGame("ttt", "new"); });
+  $("ttt-board").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const i = Number(b.dataset.i);
+    if (!ttt.mark || ttt.over || ttt.turn !== ttt.mark || ttt.board[i]) return;
+    ttt.board[i] = ttt.mark; ttt.turn = other(ttt.mark);
+    tttCheck(); tttRender();
+    sendGame("ttt", "move", { i });
+  });
+  function tttOnMsg(d, from) {
+    if (d.t === "new") {
+      const iAmFreshX = ttt.mark === "X" && !ttt.over && ttt.board.every((c) => !c);
+      if (iAmFreshX && MY_ID < from.id) return; // обе нажали одновременно: у кого id меньше, тот и ходит первым
+      tttReset("O");
+      markUnread("ttt");
+    } else if (d.t === "move") {
+      const i = Number(d.i);
+      if (!ttt.mark || ttt.over || ttt.turn === ttt.mark || !(i >= 0 && i < 9) || ttt.board[i]) return;
+      ttt.board[i] = other(ttt.mark); ttt.turn = ttt.mark;
+      tttCheck(); tttRender();
+      markUnread("ttt");
+    }
+  }
+
+  /* ---------- морской бой ---------- */
+  const SIZE = 10, FLEET = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
+  const sea = {};
+
+  function randomFleet() {
+    for (;;) {
+      const taken = new Set(), ships = [];
+      let ok = true;
+      for (const len of FLEET) {
+        let placed = false;
+        for (let tries = 0; tries < 200 && !placed; tries++) {
+          const horiz = Math.random() < 0.5;
+          const x = Math.floor(Math.random() * (horiz ? SIZE - len + 1 : SIZE));
+          const y = Math.floor(Math.random() * (horiz ? SIZE : SIZE - len + 1));
+          const cells = [];
+          for (let k = 0; k < len; k++) cells.push([horiz ? x + k : x, horiz ? y : y + k]);
+          let free = true;
+          for (const [cx, cy] of cells) {
+            for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+              if (taken.has((cx + dx) + "," + (cy + dy))) free = false;
+            }
+          }
+          if (!free) continue;
+          cells.forEach(([cx, cy]) => taken.add(cx + "," + cy));
+          ships.push({ cells, hits: 0 });
+          placed = true;
+        }
+        if (!placed) { ok = false; break; }
+      }
+      if (ok) return ships;
+    }
+  }
+  const emptyGrid = () => Array.from({ length: SIZE }, () => Array(SIZE).fill(""));
+
+  function seaReset() {
+    sea.ships = randomFleet();
+    sea.mine = emptyGrid();
+    sea.ships.forEach((s) => s.cells.forEach(([x, y]) => { sea.mine[y][x] = "ship"; }));
+    sea.theirs = emptyGrid();
+    sea.phase = "place"; sea.ready = false; sea.oppReady = false;
+    sea.opp = null; sea.oppName = ""; sea.myTurn = false; sea.waiting = false; sea.note = "";
+  }
+
+  function seaRender() {
+    drawGrid($("sea-mine"), sea.mine, true);
+    drawGrid($("sea-theirs"), sea.theirs, false);
+    $("sea-shuffle").disabled = sea.phase !== "place";
+    $("sea-ready").disabled = sea.phase !== "place";
+    const aim = sea.phase === "play" && sea.myTurn && !sea.waiting;
+    for (const b of $("sea-theirs").children) {
+      const [x, y] = b.dataset.xy.split(",").map(Number);
+      b.disabled = !aim || !!sea.theirs[y][x];
+    }
+    let s;
+    if (sea.phase === "place") s = "Расставьте корабли (кнопка «Расставить заново» перемешает их) и нажмите «Готов».";
+    else if (sea.phase === "wait") s = "Вы готовы. Ждём соперника…";
+    else if (sea.phase === "play") s = sea.myTurn ? "Ваш выстрел. Попали — стреляете ещё раз." : "Стреляет соперник…";
+    else s = sea.note;
+    $("sea-status").textContent = s;
+  }
+  function drawGrid(box, grid, mine) {
+    if (!box.children.length) {
+      for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.xy = x + "," + y;
+        b.setAttribute("aria-label", "Клетка " + "абвгдежзик"[x] + (y + 1));
+        if (mine) b.disabled = true;
+        box.appendChild(b);
+      }
+    }
+    [...box.children].forEach((b) => {
+      const [x, y] = b.dataset.xy.split(",").map(Number);
+      const v = grid[y][x];
+      b.className = v === "ship" ? "ship" : v === "hit" ? "hit" : v === "miss" ? "miss" : v === "sunk" ? "sunk" : "";
+      if (mine && v === "hit") b.className = "ship hit";
+      b.textContent = v === "hit" || v === "sunk" ? "✕" : v === "miss" ? "•" : "";
+    });
+  }
+  function seaTryStart() {
+    if (sea.phase === "wait" && sea.ready && sea.oppReady && sea.opp) {
+      sea.phase = "play";
+      sea.myTurn = MY_ID < sea.opp; // первым стреляет тот, у кого id меньше
+      seaRender();
+    }
+  }
+  $("sea-shuffle").addEventListener("click", () => {
+    if (sea.phase !== "place") return;
+    const keep = { oppReady: sea.oppReady, opp: sea.opp };
+    seaReset(); sea.oppReady = keep.oppReady; sea.opp = keep.opp;
+    seaRender();
+  });
+  $("sea-ready").addEventListener("click", () => {
+    if (sea.phase !== "place") return;
+    sea.phase = "wait"; sea.ready = true;
+    sendGame("sea", "ready");
+    seaTryStart(); seaRender();
+  });
+  $("sea-new").addEventListener("click", () => {
+    seaReset(); seaRender(); sendGame("sea", "reset");
+  });
+  $("sea-theirs").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || sea.phase !== "play" || !sea.myTurn || sea.waiting) return;
+    const [x, y] = b.dataset.xy.split(",").map(Number);
+    if (sea.theirs[y][x]) return;
+    sea.waiting = true;
+    sendGame("sea", "shot", { x, y });
+    seaRender();
+  });
+  function seaOnMsg(d, from) {
+    if (d.t === "reset") {
+      seaReset(); sea.note = "";
+      seaRender(); markUnread("sea");
+      addNote(from.name + " начал(а) новую игру в морской бой");
+      return;
+    }
+    if (d.t === "ready") {
+      if (sea.opp && sea.opp !== from.id) return; // у нас уже есть соперник
+      sea.opp = from.id; sea.oppName = from.name; sea.oppReady = true;
+      seaTryStart(); seaRender(); markUnread("sea");
+      return;
+    }
+    if (from.id !== sea.opp || sea.phase !== "play") return;
+    if (d.t === "shot") {
+      const x = Number(d.x), y = Number(d.y);
+      if (!(x >= 0 && x < SIZE && y >= 0 && y < SIZE)) return;
+      if (sea.mine[y][x] === "hit" || sea.mine[y][x] === "miss") return;
+      const ship = sea.ships.find((s) => s.cells.some(([cx, cy]) => cx === x && cy === y));
+      let r = "miss", cells = null, win = false;
+      if (!ship) {
+        sea.mine[y][x] = "miss";
+        sea.myTurn = true;
+      } else {
+        sea.mine[y][x] = "hit"; ship.hits++;
+        r = "hit";
+        if (ship.hits === ship.cells.length) { r = "sunk"; cells = ship.cells; }
+        win = sea.ships.every((s) => s.hits === s.cells.length);
+      }
+      sendGame("sea", "res", { x, y, r, cells, win });
+      if (win) { sea.phase = "over"; sea.note = "Все ваши корабли потоплены. Вы проиграли."; }
+      seaRender(); markUnread("sea");
+    } else if (d.t === "res") {
+      const x = Number(d.x), y = Number(d.y);
+      if (!sea.waiting) return;
+      sea.waiting = false;
+      if (d.r === "miss") { sea.theirs[y][x] = "miss"; sea.myTurn = false; }
+      else if (d.r === "hit") { sea.theirs[y][x] = "hit"; }
+      else if (d.r === "sunk" && Array.isArray(d.cells)) {
+        for (const [cx, cy] of d.cells) {
+          sea.theirs[cy][cx] = "sunk";
+          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+            const nx = cx + dx, ny = cy + dy;
+            if (nx >= 0 && nx < SIZE && ny >= 0 && ny < SIZE && !sea.theirs[ny][nx]) sea.theirs[ny][nx] = "miss";
+          }
+        }
+      }
+      if (d.win) { sea.phase = "over"; sea.note = "Вы потопили весь флот. Победа!"; }
+      seaRender();
+    }
+  }
+
+  /* ---------- виселица ---------- */
+  const LETTERS = "абвгдежзийклмнопрстуфхцчшщъыьэюя".split("");
+  const MAX_WRONG = 7;
+  const PARTS = [
+    '<line x1="15" y1="170" x2="105" y2="170"/>',
+    '<line x1="40" y1="170" x2="40" y2="15"/>',
+    '<polyline points="40,15 100,15"/>',
+    '<line x1="100" y1="15" x2="100" y2="40"/>',
+    '<circle cx="100" cy="55" r="15"/>',
+    '<line x1="100" y1="70" x2="100" y2="120"/>',
+    '<polyline points="75,95 100,80 125,95"/><polyline points="80,155 100,120 120,155"/>',
+  ];
+  const hm = { role: null, word: "", shown: "", wrong: [], right: [], status: "idle", reveal: "" };
+
+  function hmRender() {
+    $("hm-svg").innerHTML = PARTS.slice(0, hm.wrong.length).join("");
+    $("hm-word").textContent = hm.shown ? hm.shown.split("").join(" ") : "";
+    $("hm-wrong").textContent = hm.wrong.length ? "Ошибки: " + hm.wrong.join(", ") + " (" + hm.wrong.length + " из " + MAX_WRONG + ")" : "";
+    const keys = $("hm-keys");
+    if (!keys.children.length) {
+      for (const ch of LETTERS) {
+        const b = document.createElement("button");
+        b.type = "button"; b.textContent = ch; b.dataset.ch = ch;
+        keys.appendChild(b);
+      }
+    }
+    const canGuess = hm.role === "guesser" && hm.status === "play";
+    for (const b of keys.children) {
+      const ch = b.dataset.ch;
+      b.disabled = !canGuess || hm.wrong.includes(ch) || hm.right.includes(ch);
+      b.className = hm.right.includes(ch) ? "right" : hm.wrong.includes(ch) ? "bad" : "";
+    }
+    let s;
+    if (hm.status === "idle") s = "Один загадывает слово ниже, другой отгадывает по буквам. Кто нажал «Загадать», тот загадывает.";
+    else if (hm.role === "setter") {
+      if (hm.status === "play") s = "Вы загадали слово «" + hm.word + "». Соперник отгадывает…";
+      else if (hm.status === "won") s = "Соперник отгадал слово «" + hm.word + "».";
+      else s = "Соперник не отгадал слово «" + hm.word + "». Вы выиграли!";
+    } else {
+      if (hm.status === "play") s = "Отгадывайте слово по буквам. Ошибиться можно " + (MAX_WRONG - hm.wrong.length) + " раз.";
+      else if (hm.status === "won") s = "Вы отгадали слово «" + hm.reveal + "»!";
+      else s = "Вы проиграли. Слово было «" + hm.reveal + "».";
+    }
+    $("hm-status").textContent = s;
+    $("hm-set").disabled = hm.role === "guesser" && hm.status === "play";
+  }
+  function hmBroadcast() {
+    const over = hm.status !== "play";
+    sendGame("hm", "state", { shown: hm.shown, wrong: hm.wrong, right: hm.right, status: hm.status, word: over ? hm.word : "" });
+  }
+  function hmSet() {
+    const w = $("hm-input").value.toLowerCase().replace(/ё/g, "е").trim();
+    if (!/^[а-я]{2,}$/.test(w)) {
+      $("hm-status").textContent = "Нужно ввести слово минимум из 2 русских букв, без пробелов.";
+      return;
+    }
+    $("hm-input").value = "";
+    Object.assign(hm, { role: "setter", word: w, shown: "_".repeat(w.length), wrong: [], right: [], status: "play", reveal: "" });
+    hmRender(); hmBroadcast();
+  }
+  $("hm-set").addEventListener("click", hmSet);
+  $("hm-input").addEventListener("keydown", (e) => { if (e.key === "Enter") hmSet(); });
+  $("hm-keys").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || hm.role !== "guesser" || hm.status !== "play") return;
+    sendGame("hm", "guess", { ch: b.dataset.ch });
+  });
+  function hmOnMsg(d, from) {
+    if (d.t === "state") {
+      if (hm.role === "setter" && hm.status === "play") return;
+      Object.assign(hm, { role: "guesser", word: "", shown: String(d.shown || ""), wrong: [].concat(d.wrong || []), right: [].concat(d.right || []), status: d.status, reveal: String(d.word || "") });
+      if (hm.status !== "play") hm.shown = hm.reveal || hm.shown;
+      hmRender(); markUnread("hm");
+    } else if (d.t === "guess") {
+      if (hm.role !== "setter" || hm.status !== "play") return;
+      const ch = String(d.ch || "");
+      if (!LETTERS.includes(ch) || hm.wrong.includes(ch) || hm.right.includes(ch)) return;
+      if (hm.word.includes(ch)) {
+        hm.right.push(ch);
+        hm.shown = hm.word.split("").map((c) => (hm.right.includes(c) ? c : "_")).join("");
+      } else hm.wrong.push(ch);
+      if (!hm.shown.includes("_")) hm.status = "won";
+      else if (hm.wrong.length >= MAX_WRONG) hm.status = "lost";
+      hmRender(); hmBroadcast(); markUnread("hm");
+    }
+  }
+
+  /* ---------- приём сообщений ---------- */
+  async function handle(payload) {
+    let m;
+    try { m = await unpack(payload); } catch { return; }
+    if (m.id === MY_ID) return;
+    if (m.n) { // одно сообщение может прийти через несколько серверов
+      if (seen.has(m.n)) return;
+      seen.add(m.n);
+      if (seen.size > 2000) seen.delete(seen.values().next().value);
+    }
+    const from = { id: m.id, name: m.name };
+    if (m.kind === "msg") {
+      addMessage(m.name, m.d, false);
+      if (currentTab !== "chat" && $("mini-chat").classList.contains("collapsed")) {
+        miniUnread++;
+        $("mini-title").textContent = "Чат · " + miniUnread + " новых";
+      }
+      if (currentTab !== "chat") {
+        markUnread("chat");
+        showChatToast(m.name || "Друг", m.d);
+        notifyUser("Новое сообщение от " + (m.name || "друга"), String(m.d || ""));
+      }
+    }
+    else if (m.kind === "game" && m.d) {
+      if (m.d.g === "ttt") tttOnMsg(m.d, from);
+      else if (m.d.g === "sea") seaOnMsg(m.d, from);
+      else if (m.d.g === "hm") hmOnMsg(m.d, from);
+    }
+    else if (m.kind === "join" || m.kind === "here") {
+      const isNew = !known.has(m.id);
+      if (isNew) {
+        known.set(m.id, m.name);
+        const line = m.name + (m.kind === "join" ? " зашёл(ла) в комнату" : " уже в комнате");
+        addNote(line);
+        if (m.kind === "join") notifyUser("Друг зашёл в комнату", m.name + " теперь в комнате. Можно начинать чат!");
+      }
+      if (m.kind === "join") send("here");
+      if (sea.phase === "wait") sendGame("sea", "ready");
+    }
+    else if (m.kind === "ping") {
+      addNote(m.name + " зовёт вас в чат!");
+      notifyUser("Вас зовут в чат", m.name + " ждёт вас в комнате. Нажмите, чтобы открыть чат.");
+      if (currentTab !== "chat") markUnread("chat");
+    }
+    else if (m.kind === "leave") { known.delete(m.id); addNote(m.name + " вышел(ла)"); }
+  }
+
+  async function firebaseStart() {
+    if (!FIREBASE_CONFIG.apiKey || FIREBASE_CONFIG.apiKey.startsWith("ВСТАВЬТЕ") ||
+        !FIREBASE_CONFIG.databaseURL || FIREBASE_CONFIG.databaseURL.includes("ВАШ-ПРОЕКТ")) {
+      throw new Error("Сначала вставьте API key и Database URL из настроек Firebase в начало кода.");
+    }
+    if (!/^https:\/\//i.test(FIREBASE_CONFIG.databaseURL)) throw new Error("Database URL должен начинаться с https://");
+    await firebaseSignIn();
+    firebaseReady = true;
+    refreshStatus();
+    let firstSnapshot = true;
+    async function poll() {
+      try {
+        const r = await firebaseRequest(messagesReadURL());
+        if (!r.ok) throw new Error("HTTP " + r.status + " " + (await r.text()).slice(0, 160));
+        const data = await r.json();
+        if (data && typeof data === "object") {
+          for (const [id, item] of Object.entries(data)) {
+            if (firebaseSeen.has(id) || !item?.payload) continue;
+            firebaseSeen.add(id);
+            if (!firstSnapshot) handle(item.payload);
+          }
+          while (firebaseSeen.size > 500) firebaseSeen.delete(firebaseSeen.values().next().value);
+        }
+        firebaseReady = true;
+        firebaseLastError = "";
+      } catch (e) {
+        firebaseReady = false;
+        firebaseLastError = e.message || "ошибка соединения";
+      }
+      refreshStatus();
+      if (firstSnapshot) {
+        firstSnapshot = false;
+        if (firebaseReady) await send("join");
+      }
+      pollTimer = setTimeout(poll, 1800);
+    }
+    await poll();
+  }
+
+  function refreshStatus() {
+    const who = [...known.values()];
+    const partner = who.length ? " · в комнате: " + who.join(", ") : " · ожидаю второго игрока";
+    if (!firebaseReady) setStatus("Нет соединения" + (firebaseLastError ? ": " + firebaseLastError : ""), "off");
+    else setStatus("Подключено" + partner, "on");
+  }
+
+  async function start(name, password) {
+    myName = name;
+    await deriveRoom(password);
+    await firebaseStart();
+    setInterval(refreshStatus, 2000);
+  }
+
+  async function leave() {
+    await send("leave");
+    setTimeout(() => location.reload(), 300);
+  }
+  $("exit").addEventListener("click", leave);
+  $("invite").addEventListener("click", async () => {
+    if (!firebaseReady) { addNote("Сначала подключитесь к комнате."); return; }
+    const ok = await send("ping");
+    addNote(ok ? "Приглашение отправлено." : "Не удалось отправить приглашение.");
+  });
+  window.addEventListener("pagehide", () => { send("leave"); });
+
+  $("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    // Запрос разрешения выполняется по действию пользователя — нажатию «Войти».
+    if ("Notification" in window && Notification.permission === "default") {
+      try { await Notification.requestPermission(); } catch (_) {}
+    }
+    $("join").disabled = true;
+    $("join").textContent = "Подключаюсь…";
+    try {
+      await start($("name").value.trim(), $("pass").value.trim());
+      $("login").hidden = true;
+      $("app").hidden = false;
+      addNote("Выберите игру на вкладках. Здесь можно переписываться.");
+      $("text").focus();
+    } catch (err) {
+      $("err").textContent = "Не получилось подключиться: " + err.message;
+      $("join").disabled = false;
+      $("join").textContent = "Войти";
+    }
+  });
+
+  seaReset(); seaRender(); tttRender(); hmRender();
+</script>
+</body>
+</html>
